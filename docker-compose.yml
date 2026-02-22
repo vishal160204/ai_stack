@@ -1,0 +1,176 @@
+# ThinkAloud.ai AI Stack — MI300X Docker Compose
+# Runs GPU models + AI gateway + LiveKit + Qdrant + Voice Agent
+
+services:
+  # --- LLM: Qwen3-32B ---
+  vllm-llm:
+    image: rocm/vllm:latest
+    container_name: vllm-llm
+    restart: unless-stopped
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - video
+    ipc: host
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp=unconfined
+    ports:
+      - "8000:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      python -m vllm.entrypoints.openai.api_server
+      --model Qwen/Qwen3-32B
+      --dtype bfloat16
+      --max-model-len 8192
+      --gpu-memory-utilization 0.50
+      --enable-chunked-prefill
+      --enable-prefix-caching
+      --max-num-seqs 16
+      --trust-remote-code
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # --- STT: Voxtral Realtime 4B ---
+  vllm-stt:
+    image: rocm/vllm:latest
+    container_name: vllm-stt
+    restart: unless-stopped
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - video
+    ipc: host
+    ports:
+      - "8001:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      python -m vllm.entrypoints.openai.api_server
+      --model mistralai/Voxtral-Realtime-4B
+      --dtype bfloat16
+      --max-model-len 4096
+      --gpu-memory-utilization 0.08
+      --trust-remote-code
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # --- TTS: Qwen3-TTS-1.7B ---
+  vllm-tts:
+    image: rocm/vllm:latest
+    container_name: vllm-tts
+    restart: unless-stopped
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - video
+    ipc: host
+    ports:
+      - "8002:8000"
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      python -m vllm.entrypoints.openai.api_server
+      --model Qwen/Qwen3-TTS-12Hz-1.7B
+      --dtype bfloat16
+      --gpu-memory-utilization 0.05
+      --trust-remote-code
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # --- LiveKit SFU ---
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: livekit-server
+    restart: unless-stopped
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml
+    command: --config /etc/livekit.yaml
+
+  # --- Qdrant (Mem0 vector store) ---
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: 6334
+
+  # --- AI Gateway (this FastAPI service) ---
+  ai-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ai-gateway
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      VLLM_LLM_URL: http://vllm-llm:8000/v1
+      VLLM_STT_URL: http://vllm-stt:8000/v1
+      VLLM_TTS_URL: http://vllm-tts:8000/v1
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+      API_KEY: ${API_KEY:-change-this-to-a-real-secret}
+      LLM_MODEL: Qwen/Qwen3-32B
+      STT_MODEL: mistralai/Voxtral-Realtime-4B
+      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B
+    depends_on:
+      - vllm-llm
+      - livekit
+      - qdrant
+
+  # --- Voice Agent (Aria) ---
+  voice-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voice-agent
+    restart: unless-stopped
+    command: ["uv", "run", "python", "-m", "agent.voice_agent", "start"]
+    environment:
+      VLLM_LLM_URL: http://vllm-llm:8000/v1
+      VLLM_STT_URL: http://vllm-stt:8000/v1
+      VLLM_TTS_URL: http://vllm-tts:8000/v1
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: "6333"
+      LLM_MODEL: Qwen/Qwen3-32B
+      STT_MODEL: mistralai/Voxtral-Realtime-4B
+      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B
+    depends_on:
+      - vllm-llm
+      - livekit
+      - qdrant
+
+volumes:
+  qdrant_data:
