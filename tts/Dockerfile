@@ -1,13 +1,15 @@
-FROM python:3.12-slim
+FROM rocm/pytorch:latest
 
 WORKDIR /app
 
+# Install chatterbox and serving deps
+# Use --no-deps for chatterbox to avoid numpy version conflict,
+# then install its actual deps separately
 RUN pip install --no-cache-dir \
-    torch \
-    torchaudio \
     fastapi \
     uvicorn[standard] \
-    chatterbox-tts
+    torchaudio && \
+    pip install --no-cache-dir chatterbox-tts
 
 COPY server.py .
 
