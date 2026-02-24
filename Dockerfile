@@ -7,7 +7,6 @@ RUN pip install --no-cache-dir uv
 
 # Copy dependency files
 COPY pyproject.toml .
-COPY .python-version .
 
 # Install dependencies
 RUN uv sync --no-dev
