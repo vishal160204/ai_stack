@@ -23,7 +23,7 @@ services:
       - ~/.cache/huggingface:/root/.cache/huggingface
     command: >
       python -m vllm.entrypoints.openai.api_server
-      --model Qwen/Qwen3-32B
+      --model Qwen/Qwen3.5-35B-A3B
       --dtype bfloat16
       --max-model-len 8192
       --gpu-memory-utilization 0.50
@@ -139,7 +139,7 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       API_KEY: ${API_KEY:-change-this-to-a-real-secret}
-      LLM_MODEL: Qwen/Qwen3-32B
+      LLM_MODEL: Qwen/Qwen3.5-35B-A3B
       STT_MODEL: mistralai/Voxtral-Realtime-4B
       TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B
     depends_on:
@@ -164,7 +164,7 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
-      LLM_MODEL: Qwen/Qwen3-32B
+      LLM_MODEL: Qwen/Qwen3.5-35B-A3B
       STT_MODEL: mistralai/Voxtral-Realtime-4B
       TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B
     depends_on:
