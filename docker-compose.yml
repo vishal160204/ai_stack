@@ -40,7 +40,9 @@ services:
 
   # --- STT: Whisper Large v3 Turbo ---
   vllm-stt:
-    image: rocm/vllm:latest
+    build:
+      context: ./stt
+      dockerfile: Dockerfile
     container_name: vllm-stt
     restart: unless-stopped
     devices:

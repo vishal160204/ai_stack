@@ -8,7 +8,7 @@ import logging
 import torch
 import torchaudio
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from pydantic import BaseModel
 
 logging.basicConfig(level=logging.INFO)
@@ -25,11 +25,9 @@ def get_model():
     if _model is None:
         from chatterbox.tts import ChatterboxTTS
 
-        logger.info("Loading Chatterbox-Turbo model...")
-        _model = ChatterboxTTS.from_pretrained(
-            "ResembleAI/chatterbox-turbo",
-            device="cuda" if torch.cuda.is_available() else "cpu",
-        )
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        logger.info(f"Loading Chatterbox-Turbo model on {device}...")
+        _model = ChatterboxTTS.from_pretrained(device=device)
         logger.info("Chatterbox-Turbo loaded!")
     return _model
 
@@ -44,7 +42,11 @@ class SpeechRequest(BaseModel):
 @app.post("/v1/audio/speech")
 async def text_to_speech(req: SpeechRequest):
     """Generate speech from text. OpenAI-compatible endpoint."""
-    model = get_model()
+    try:
+        model = get_model()
+    except Exception as e:
+        logger.error(f"Model load error: {e}", exc_info=True)
+        return JSONResponse(status_code=503, content={"error": f"Model not ready: {e}"})
 
     try:
         wav = model.generate(req.input)
@@ -54,14 +56,16 @@ async def text_to_speech(req: SpeechRequest):
         torchaudio.save(buf, wav, model.sr, format="wav")
         buf.seek(0)
 
+        logger.info(f"Generated {buf.getbuffer().nbytes} bytes of audio for: {req.input[:50]}...")
+
         return StreamingResponse(
             buf,
             media_type="audio/wav",
             headers={"Content-Disposition": "attachment; filename=speech.wav"},
         )
     except Exception as e:
-        logger.error(f"TTS error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"TTS generation error: {e}", exc_info=True)
+        return JSONResponse(status_code=500, content={"error": f"TTS failed: {e}"})
 
 
 @app.get("/health")
@@ -71,5 +75,12 @@ async def health():
 
 if __name__ == "__main__":
     import uvicorn
+
+    # Pre-load model on startup
+    logger.info("Pre-loading Chatterbox model...")
+    try:
+        get_model()
+    except Exception as e:
+        logger.warning(f"Model pre-load failed (will retry on first request): {e}")
 
     uvicorn.run(app, host="0.0.0.0", port=8002)
