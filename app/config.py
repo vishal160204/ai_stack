@@ -15,8 +15,8 @@ class Settings(BaseSettings):
 
     # Model names
     llm_model: str = "Qwen/Qwen3-32B"
-    stt_model: str = "mistralai/Voxtral-Realtime-4B"
-    tts_model: str = "Qwen/Qwen3-TTS-12Hz-1.7B"
+    stt_model: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
+    tts_model: str = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 
     # LiveKit
     livekit_url: str = "ws://localhost:7880"
