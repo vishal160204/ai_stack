@@ -8,10 +8,8 @@ import os
 import logging
 
 from livekit import agents
-from livekit.agents import AgentSession, Agent, RoomInputOptions
-from livekit.agents.llm import ChatContext
+from livekit.agents import AgentSession, Agent
 from livekit.plugins import silero, openai as lk_openai
-from livekit.plugins.turn_detector import EOUModel
 
 from app.config import settings
 from app.prompts.interviewer import build_interviewer_prompt
@@ -69,7 +67,6 @@ async def entrypoint(ctx: agents.JobContext):
             api_key="not-needed",
         ),
         vad=silero.VAD.load(),
-        turn_detection=EOUModel(),
     )
 
     # Start the interview agent
