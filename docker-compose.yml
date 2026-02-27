@@ -1,6 +1,5 @@
 # ThinkAloud.ai AI Stack — MI300X Docker Compose
-# Runs GPU models + AI gateway + LiveKit + Qdrant + Voice Agent
-# Uses vllm-omni-rocm for STT/TTS support
+# LLM: Qwen3.5-35B-A3B (GPU) | STT: Whisper (GPU) | TTS: Piper (CPU)
 
 services:
   # --- LLM: Qwen3.5-35B-A3B (MoE) ---
@@ -39,9 +38,11 @@ services:
       retries: 5
       start_period: 120s
 
-  # --- STT: Voxtral Mini 4B Realtime ---
+  # --- STT: Whisper Large v3 Turbo (GPU via vLLM) ---
   vllm-stt:
-    image: rocm/vllm-dev:nightly
+    build:
+      context: ./stt
+      dockerfile: Dockerfile
     container_name: vllm-stt
     restart: unless-stopped
     devices:
@@ -56,10 +57,11 @@ services:
       - ~/.cache/huggingface:/root/.cache/huggingface
     command: >
       python -m vllm.entrypoints.openai.api_server
-      --model mistralai/Voxtral-Mini-4B-Realtime-2602
+      --model openai/whisper-large-v3-turbo
       --dtype bfloat16
-      --max-model-len 4096
-      --gpu-memory-utilization 0.08
+      --max-model-len 448
+      --gpu-memory-utilization 0.05
+      --task transcription
       --trust-remote-code
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -68,33 +70,21 @@ services:
       retries: 5
       start_period: 120s
 
-  # --- TTS: Qwen3-TTS ---
-  vllm-tts:
-    image: rocm/vllm-dev:nightly
-    container_name: vllm-tts
+  # --- TTS: Piper (CPU, OpenAI-compatible /v1/audio/speech) ---
+  piper-tts:
+    image: kamilkrawiec/piper-openai-tts:latest
+    container_name: piper-tts
     restart: unless-stopped
-    devices:
-      - /dev/kfd
-      - /dev/dri
-    group_add:
-      - video
-    ipc: host
     ports:
       - "8002:8000"
     volumes:
-      - ~/.cache/huggingface:/root/.cache/huggingface
-    command: >
-      python -m vllm.entrypoints.openai.api_server
-      --model Qwen/Qwen3-TTS-12Hz-1.7B-Base
-      --dtype bfloat16
-      --gpu-memory-utilization 0.05
-      --trust-remote-code
+      - piper_voices:/app/voices
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
-      retries: 5
-      start_period: 60s
+      retries: 3
+      start_period: 30s
 
   # --- LiveKit SFU ---
   livekit:
@@ -121,7 +111,7 @@ services:
     environment:
       QDRANT__SERVICE__GRPC_PORT: 6334
 
-  # --- AI Gateway (this FastAPI service) ---
+  # --- AI Gateway (FastAPI) ---
   ai-gateway:
     build:
       context: .
@@ -133,7 +123,7 @@ services:
     environment:
       VLLM_LLM_URL: http://vllm-llm:8000/v1
       VLLM_STT_URL: http://vllm-stt:8000/v1
-      VLLM_TTS_URL: http://vllm-tts:8000/v1
+      VLLM_TTS_URL: http://piper-tts:8000
       LIVEKIT_URL: ws://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
@@ -141,8 +131,8 @@ services:
       QDRANT_PORT: "6333"
       API_KEY: ${API_KEY:-change-this-to-a-real-secret}
       LLM_MODEL: Qwen/Qwen3.5-35B-A3B
-      STT_MODEL: mistralai/Voxtral-Mini-4B-Realtime-2602
-      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+      STT_MODEL: openai/whisper-large-v3-turbo
+      TTS_MODEL: en_US-amy-medium
     depends_on:
       - vllm-llm
       - livekit
@@ -159,15 +149,15 @@ services:
     environment:
       VLLM_LLM_URL: http://vllm-llm:8000/v1
       VLLM_STT_URL: http://vllm-stt:8000/v1
-      VLLM_TTS_URL: http://vllm-tts:8000/v1
+      VLLM_TTS_URL: http://piper-tts:8000
       LIVEKIT_URL: ws://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       LLM_MODEL: Qwen/Qwen3.5-35B-A3B
-      STT_MODEL: mistralai/Voxtral-Mini-4B-Realtime-2602
-      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B-Base
+      STT_MODEL: openai/whisper-large-v3-turbo
+      TTS_MODEL: en_US-amy-medium
     depends_on:
       - vllm-llm
       - livekit
@@ -175,3 +165,4 @@ services:
 
 volumes:
   qdrant_data:
+  piper_voices:

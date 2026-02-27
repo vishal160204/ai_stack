@@ -11,12 +11,12 @@ class Settings(BaseSettings):
     # vLLM endpoints
     vllm_llm_url: str = "http://localhost:8000/v1"
     vllm_stt_url: str = "http://localhost:8001/v1"
-    vllm_tts_url: str = "http://localhost:8002/v1"
+    vllm_tts_url: str = "http://localhost:8002"
 
     # Model names
     llm_model: str = "Qwen/Qwen3.5-35B-A3B"
-    stt_model: str = "mistralai/Voxtral-Mini-4B-Realtime-2602"
-    tts_model: str = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+    stt_model: str = "openai/whisper-large-v3-turbo"
+    tts_model: str = "en_US-amy-medium"
 
     # LiveKit
     livekit_url: str = "ws://localhost:7880"
