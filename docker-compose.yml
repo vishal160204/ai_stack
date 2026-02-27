@@ -5,7 +5,7 @@
 services:
   # --- LLM: Qwen3.5-35B-A3B (MoE) ---
   vllm-llm:
-    image: vllm/vllm-omni-rocm:latest
+    image: rocm/vllm-dev:nightly
     container_name: vllm-llm
     restart: unless-stopped
     devices:
@@ -41,7 +41,7 @@ services:
 
   # --- STT: Voxtral Mini 4B Realtime ---
   vllm-stt:
-    image: vllm/vllm-omni-rocm:latest
+    image: rocm/vllm-dev:nightly
     container_name: vllm-stt
     restart: unless-stopped
     devices:
@@ -70,7 +70,7 @@ services:
 
   # --- TTS: Qwen3-TTS ---
   vllm-tts:
-    image: vllm/vllm-omni-rocm:latest
+    image: rocm/vllm-dev:nightly
     container_name: vllm-tts
     restart: unless-stopped
     devices:
