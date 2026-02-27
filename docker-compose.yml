@@ -61,7 +61,6 @@ services:
       --dtype bfloat16
       --max-model-len 448
       --gpu-memory-utilization 0.05
-      --task transcription
       --trust-remote-code
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
