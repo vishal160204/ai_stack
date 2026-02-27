@@ -1,10 +1,11 @@
 # ThinkAloud.ai AI Stack — MI300X Docker Compose
 # Runs GPU models + AI gateway + LiveKit + Qdrant + Voice Agent
+# Uses vllm-omni-rocm for STT/TTS support
 
 services:
-  # --- LLM: Qwen3-32B ---
+  # --- LLM: Qwen3.5-35B-A3B (MoE) ---
   vllm-llm:
-    image: rocm/vllm:latest
+    image: vllm/vllm-omni-rocm:latest
     container_name: vllm-llm
     restart: unless-stopped
     devices:
@@ -23,7 +24,7 @@ services:
       - ~/.cache/huggingface:/root/.cache/huggingface
     command: >
       python -m vllm.entrypoints.openai.api_server
-      --model Qwen/Qwen3-32B
+      --model Qwen/Qwen3.5-35B-A3B
       --dtype bfloat16
       --max-model-len 8192
       --gpu-memory-utilization 0.50
@@ -38,11 +39,9 @@ services:
       retries: 5
       start_period: 120s
 
-  # --- STT: Whisper Large v3 Turbo ---
+  # --- STT: Voxtral Mini 4B Realtime ---
   vllm-stt:
-    build:
-      context: ./stt
-      dockerfile: Dockerfile
+    image: vllm/vllm-omni-rocm:latest
     container_name: vllm-stt
     restart: unless-stopped
     devices:
@@ -57,11 +56,10 @@ services:
       - ~/.cache/huggingface:/root/.cache/huggingface
     command: >
       python -m vllm.entrypoints.openai.api_server
-      --model openai/whisper-large-v3-turbo
+      --model mistralai/Voxtral-Mini-4B-Realtime-2602
       --dtype bfloat16
-      --max-model-len 448
-      --gpu-memory-utilization 0.05
-      --task transcription
+      --max-model-len 4096
+      --gpu-memory-utilization 0.08
       --trust-remote-code
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -70,24 +68,29 @@ services:
       retries: 5
       start_period: 120s
 
-  # --- TTS: Chatterbox Turbo ---
-  chatterbox-tts:
-    build:
-      context: ./tts
-      dockerfile: Dockerfile
-    container_name: chatterbox-tts
+  # --- TTS: Qwen3-TTS ---
+  vllm-tts:
+    image: vllm/vllm-omni-rocm:latest
+    container_name: vllm-tts
     restart: unless-stopped
     devices:
       - /dev/kfd
       - /dev/dri
     group_add:
       - video
+    ipc: host
     ports:
-      - "8002:8002"
+      - "8002:8000"
     volumes:
       - ~/.cache/huggingface:/root/.cache/huggingface
+    command: >
+      python -m vllm.entrypoints.openai.api_server
+      --model Qwen/Qwen3-TTS-12Hz-1.7B-Base
+      --dtype bfloat16
+      --gpu-memory-utilization 0.05
+      --trust-remote-code
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -130,16 +133,16 @@ services:
     environment:
       VLLM_LLM_URL: http://vllm-llm:8000/v1
       VLLM_STT_URL: http://vllm-stt:8000/v1
-      VLLM_TTS_URL: http://chatterbox-tts:8002
+      VLLM_TTS_URL: http://vllm-tts:8000/v1
       LIVEKIT_URL: ws://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
       API_KEY: ${API_KEY:-change-this-to-a-real-secret}
-      LLM_MODEL: Qwen/Qwen3-32B
-      STT_MODEL: openai/whisper-large-v3-turbo
-      TTS_MODEL: ResembleAI/chatterbox-turbo
+      LLM_MODEL: Qwen/Qwen3.5-35B-A3B
+      STT_MODEL: mistralai/Voxtral-Mini-4B-Realtime-2602
+      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B-Base
     depends_on:
       - vllm-llm
       - livekit
@@ -156,15 +159,15 @@ services:
     environment:
       VLLM_LLM_URL: http://vllm-llm:8000/v1
       VLLM_STT_URL: http://vllm-stt:8000/v1
-      VLLM_TTS_URL: http://chatterbox-tts:8002
+      VLLM_TTS_URL: http://vllm-tts:8000/v1
       LIVEKIT_URL: ws://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-thinkaloud_key}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-thinkaloud_secret_change_in_production}
       QDRANT_HOST: qdrant
       QDRANT_PORT: "6333"
-      LLM_MODEL: Qwen/Qwen3-32B
-      STT_MODEL: openai/whisper-large-v3-turbo
-      TTS_MODEL: ResembleAI/chatterbox-turbo
+      LLM_MODEL: Qwen/Qwen3.5-35B-A3B
+      STT_MODEL: mistralai/Voxtral-Mini-4B-Realtime-2602
+      TTS_MODEL: Qwen/Qwen3-TTS-12Hz-1.7B-Base
     depends_on:
       - vllm-llm
       - livekit

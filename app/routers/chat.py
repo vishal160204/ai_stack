@@ -16,7 +16,7 @@ class ChatRequest(BaseModel):
     messages: list[dict] = Field(..., description="OpenAI-format messages")
     temperature: float = Field(0.7, ge=0, le=2)
     max_tokens: int = Field(1024, ge=1, le=8192)
-    stream: bool = Field(False, description="Stream the response via SSE")
+    stream: bool = Field(True, description="Stream the response via SSE (default: on for low latency)")
 
 
 class ChatResponse(BaseModel):

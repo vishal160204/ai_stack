@@ -28,12 +28,13 @@ app.add_middleware(
 )
 
 # Register routers (import after app creation to avoid circular imports)
-from app.routers import chat, feedback, hints, voice  # noqa: E402
+from app.routers import chat, feedback, hints, voice, test  # noqa: E402
 
 app.include_router(chat.router, prefix="/ai", tags=["chat"])
 app.include_router(feedback.router, prefix="/ai", tags=["feedback"])
 app.include_router(hints.router, prefix="/ai", tags=["hints"])
 app.include_router(voice.router, prefix="/voice", tags=["voice"])
+app.include_router(test.router, prefix="/test", tags=["test"])
 
 
 @app.get("/health")
